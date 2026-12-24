@@ -35,10 +35,10 @@ function setupDatabase() {
   if (!props.getProperty('APP_SECRET')) {
     props.setProperty('APP_SECRET', Utilities.getUuid());
   }
-  if (!(props.getProperty('ADMIN_EMAIL') || 'admin@app.local')) {
+  if (!props.getProperty('ADMIN_EMAIL')) {
     props.setProperty('ADMIN_EMAIL', 'admin@agogo.id');
   }
-  if (!(props.getProperty('ADMIN_PASSWORD') || 'mdv6ey5eue')) {
+  if (!props.getProperty('ADMIN_PASSWORD')) {
     props.setProperty('ADMIN_PASSWORD', 'admin123');
   }
 
@@ -155,8 +155,8 @@ function hashPassword_(password, salt) {
 function apiLogin(username, password) {
   setupDatabase();
   var props = PropertiesService.getScriptProperties();
-  var adminEmail = (props.getProperty('ADMIN_EMAIL') || 'admin@app.local');
-  var adminPass = (props.getProperty('ADMIN_PASSWORD') || 'mdv6ey5eue');
+  var adminEmail = props.getProperty('ADMIN_EMAIL');
+  var adminPass = props.getProperty('ADMIN_PASSWORD');
   
   if (adminEmail && username === adminEmail && password === adminPass) {
     return makeToken_('admin', 'Admin HR', 'Administrator');
@@ -514,7 +514,14 @@ function apiGetUsers(token) {
       dibuatPada: data[i][7]
     });
   }
-  return { ok: true, data: list };
+  
+  var rolesDef = [
+    { role: 'Admin HR', menus: ['dashboard', 'scan', 'karyawan', 'rekam-wajah', 'absensi', 'cuti', 'lembur', 'penggajian', 'laporan-bulanan', 'pengguna', 'aktivitas', 'pengaturan'] },
+    { role: 'Atasan', menus: ['dashboard', 'scan', 'karyawan', 'absensi', 'cuti', 'lembur', 'laporan-bulanan'] },
+    { role: 'Karyawan', menus: ['dashboard', 'scan', 'absensi', 'cuti', 'lembur'] }
+  ];
+  
+  return { ok: true, data: list, rolesDefinition: rolesDef };
 }
 
 function apiSaveUser(token, payload) {
@@ -524,29 +531,53 @@ function apiSaveUser(token, payload) {
   var sheet = ss.getSheetByName('Users');
   var data = sheet.getDataRange().getValues();
   
+  var isEdit = false;
+  var rowIdx = -1;
   for (var i = 1; i < data.length; i++) {
-    if (data[i][0] === payload.username) {
-      return { ok: false, error: 'Username "' + payload.username + '" sudah digunakan' };
+    if (String(data[i][0]).trim() === String(payload.username).trim()) {
+      isEdit = true;
+      rowIdx = i + 1;
+      break;
     }
   }
   
-  var salt = Utilities.getUuid();
-  var hash = hashPassword_(payload.password, salt);
   var tgl = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
   
-  sheet.appendRow(csSheetText_([
-    payload.username,
-    payload.nama,
-    payload.role,
-    hash,
-    salt,
-    payload.password,
-    'true',
-    tgl
-  ]));
-  
-  logActivity_(auth.user, 'Tambah Pengguna', 'Menambahkan user ' + payload.username + ' peran ' + payload.role);
-  return { ok: true, message: 'Pengguna berhasil didaftarkan' };
+  if (isEdit) {
+    sheet.getRange(rowIdx, 2).setValue(csSheetText_(payload.nama));
+    sheet.getRange(rowIdx, 3).setValue(csSheetText_(payload.role));
+    if (payload.password && payload.password.trim() !== '') {
+      var salt = Utilities.getUuid();
+      var hash = hashPassword_(payload.password, salt);
+      sheet.getRange(rowIdx, 4).setValue(csSheetText_(hash));
+      sheet.getRange(rowIdx, 5).setValue(csSheetText_(salt));
+      sheet.getRange(rowIdx, 6).setValue(csSheetText_(payload.password));
+    }
+    logActivity_(auth.user, 'Edit Pengguna', 'Memperbarui data pengguna: ' + payload.username);
+    return { ok: true, message: 'Pengguna berhasil diperbarui' };
+  } else {
+    for (var j = 1; j < data.length; j++) {
+      if (data[j][0] === payload.username) {
+        return { ok: false, error: 'Username "' + payload.username + '" sudah digunakan' };
+      }
+    }
+    var salt = Utilities.getUuid();
+    var hash = hashPassword_(payload.password, salt);
+    
+    sheet.appendRow(csSheetText_([
+      payload.username,
+      payload.nama,
+      payload.role,
+      hash,
+      salt,
+      payload.password,
+      'true',
+      tgl
+    ]));
+    
+    logActivity_(auth.user, 'Tambah Pengguna', 'Menambahkan user ' + payload.username + ' peran ' + payload.role);
+    return { ok: true, message: 'Pengguna berhasil didaftarkan' };
+  }
 }
 
 function apiToggleUser(token, username, aktif) {

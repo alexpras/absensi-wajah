@@ -1,6 +1,6 @@
 // Service worker for Absensi Wajah. Caches this small shell so the app opens
 // (and says so when there is no connection) even offline. The app itself always comes live from Google.
-const CACHE = "absensi-wajah-pwa-1798034260769";
+const CACHE = "absensi-wajah-pwa-1798083906915";
 const SHELL = ["./", "index.html", "app-link.js", "manifest.webmanifest", "offline.html", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png", "favicon.png"];
 const HOME = "index.html";
 const OFFLINE = "offline.html";

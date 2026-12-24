@@ -1798,16 +1798,35 @@ function showAppShell() {
 }
 
 function applyRolePermissions() {
-  var isAdmin = currentRole === 'Admin HR';
-  var isAtasan = currentRole === 'Atasan';
+  var navItems = document.querySelectorAll('.sidebar-nav .nav-item');
   
-  var navPengguna = document.getElementById('nav-pengguna');
-  var navAktivitas = document.getElementById('nav-aktivitas');
-  var navPengaturan = document.getElementById('nav-pengaturan');
-  
-  if (navPengguna) navPengguna.style.display = isAdmin ? 'flex' : 'none';
-  if (navAktivitas) navAktivitas.style.display = isAdmin ? 'flex' : 'none';
-  if (navPengaturan) navPengaturan.style.display = isAdmin ? 'flex' : 'none';
+  var allowedMenus = ['dashboard', 'scan', 'absensi', 'cuti', 'lembur'];
+  if (currentRole === 'Admin HR' || currentUsername === 'admin') {
+    allowedMenus = ['dashboard', 'scan', 'karyawan', 'rekam-wajah', 'absensi', 'cuti', 'lembur', 'penggajian', 'laporan-bulanan', 'pengguna', 'aktivitas', 'pengaturan'];
+  } else if (currentRole === 'Atasan') {
+    allowedMenus = ['dashboard', 'scan', 'karyawan', 'absensi', 'cuti', 'lembur', 'laporan-bulanan'];
+  } else {
+    allowedMenus = ['dashboard', 'scan', 'absensi', 'cuti', 'lembur'];
+  }
+
+  navItems.forEach(function(item) {
+    var onclickAttr = item.getAttribute('onclick');
+    if (onclickAttr) {
+      for (var i = 0; i < allowedMenus.length; i++) {
+        if (onclickAttr.indexOf(allowedMenus[i]) !== -1) {
+          item.style.display = 'flex';
+          return;
+        }
+      }
+      if (item.id === 'nav-pengguna' || item.id === 'nav-aktivitas' || item.id === 'nav-pengaturan') {
+        if (currentRole === 'Admin HR' || currentUsername === 'admin') {
+          item.style.display = 'flex';
+          return;
+        }
+      }
+      item.style.display = 'none';
+    }
+  });
 }
 
 function toggleSidebar() {
@@ -2459,7 +2478,32 @@ function loadUsers() {
     .withSuccessHandler(function(res) {
       if (!res.ok) { if (res.expired) handleLogout(); return; }
       var tbody = document.getElementById('users-table-body');
-      if (res.data.length === 0) {
+      
+      // Render Roles Permission Matrix Box jika ada wadahnya, jika belum buatkan
+      var matrixContainer = document.getElementById('roles-permission-matrix');
+      if (!matrixContainer && res.rolesDefinition) {
+        var parentSec = document.getElementById('view-pengguna');
+        if (parentSec) {
+          var divMat = document.createElement('div');
+          divMat.id = 'roles-permission-matrix';
+          divMat.style.cssText = 'background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 24px;';
+          var matHtml = '<h3 style="margin-bottom: 12px; font-size: 16px;">Pengaturan Hak Akses Menu per Peran</h3>' +
+            '<p style="color: var(--ink-2); font-size: 13px; margin-bottom: 16px;">Tabel ringkasan akses menu yang diizinkan untuk masing-masing peran dalam sistem.</p>' +
+            '<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">';
+          
+          res.rolesDefinition.forEach(function(rd) {
+            matHtml += '<div style="background: var(--bg); padding: 14px; border-radius: 6px; border: 1px solid var(--line);">' +
+              '<div style="font-weight: 700; margin-bottom: 6px; color: var(--accent);">' + rd.role + '</div>' +
+              '<div style="font-size: 12px; color: var(--ink-2);">Akses Menu: <strong>' + rd.menus.join(', ') + '</strong></div>' +
+            '</div>';
+          });
+          matHtml += '</div>';
+          divMat.innerHTML = matHtml;
+          parentSec.insertBefore(divMat, parentSec.children[1]);
+        }
+      }
+
+      if (!res.data || res.data.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6" style="text-align: center;">Belum ada pengguna.</td></tr>';
         return;
       }
@@ -2474,6 +2518,7 @@ function loadUsers() {
 
         var actionHtml = '<div style="display: flex; gap: 8px;">' +
           '<button class="btn btn-outline" style="height: 30px; font-size: 11px;' + toggleStyle + '" onclick="toggleUserStatus(\'' + u.username + '\', ' + (!u.aktif) + ')">' + toggleLabel + '</button>' +
+          '<button class="btn btn-outline" style="height: 30px; font-size: 11px;" onclick="openUserModal(\'' + u.username + '\', \'' + u.nama + '\', \'' + u.role + '\')">Edit</button>' +
           '<button class="btn btn-outline" style="height: 30px; font-size: 11px;" onclick="resetUserPasswordPrompt(\'' + u.username + '\')">Reset Sandi</button>' +
         '</div>';
 
@@ -2491,21 +2536,21 @@ function loadUsers() {
     .apiGetUsers(currentAuthToken);
 }
 
-function openUserModal() {
-  var username = prompt('Masukkan Username baru (huruf/angka tanpa spasi):');
+function openUserModal(editUsername, editNama, editRole) {
+  var isEdit = typeof editUsername === 'string' && editUsername !== '';
+  var username = isEdit ? editUsername : prompt('Masukkan Username baru (huruf/angka tanpa spasi):');
   if (!username) return;
-  var nama = prompt('Masukkan Nama Lengkap:');
+  var nama = prompt('Masukkan Nama Lengkap:', isEdit ? editNama : '');
   if (!nama) return;
-  var role = prompt('Pilih Peran: Admin HR / Atasan / Karyawan', 'Karyawan');
+  var role = prompt('Pilih Peran: Admin HR / Atasan / Karyawan', isEdit ? editRole : 'Karyawan');
   if (!role) return;
-  var password = prompt('Kata Sandi Awal:', 'user123');
-  if (!password) return;
+  var password = prompt(isEdit ? 'Kata Sandi Baru (kosongkan jika tidak ingin mengubah):' : 'Kata Sandi Awal:', isEdit ? '' : 'user123');
 
-  var payload = { username: username, nama: nama, role: role, password: password };
+  var payload = { username: username, nama: nama, role: role, password: password || '' };
   google.script.run
     .withSuccessHandler(function(res) {
       if (res.ok) {
-        showToast(res.message || 'Pengguna berhasil dibuat');
+        showToast(res.message || 'Pengguna berhasil disimpan');
         loadUsers();
       } else {
         alert(res.error);
